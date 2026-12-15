@@ -52,20 +52,28 @@ test('token invalide refusé, et panne EFE distinguée', async () => {
   efeEnPanne = false;
 });
 
-test('une seule connexion par élève, même avec un nouveau token ou en simultané', async () => {
-  const reponses = await Promise.all([
-    connexion('token-eleve-1'), connexion('token-eleve-1'), connexion('token-eleve-1-autre'),
-  ]);
-  assert.deepEqual(reponses.map((r) => r.statut).sort(), [200, 409, 409]);
+test('se reconnecter rouvre le même compte, sans doubler les votes', async () => {
+  const cible = await joueur(2);
+  const a = await joueur(1);
+  await appel('voter', { cible: cible.id, valeur: 100 }, a.cookie);
+
+  const [b, c] = await Promise.all([joueur(1), joueur('1-autre-token')]);
+  assert.deepEqual([b.id, c.id], [a.id, a.id]);
+  const { data } = await appel('voter', { cible: cible.id, valeur: 120 }, c.cookie);
+  const vu = data.joueurs.find((x) => x.id === cible.id);
+  assert.deepEqual([vu.votes, vu.monVote], [1, 120]);
+
+  // Les anciennes sessions restent valables : on peut jouer sur plusieurs appareils
+  assert.equal((await appel('etat', null, a.cookie)).data.moi.id, a.id);
 });
 
-test("débloquer autorise une seule connexion de plus et coupe l'ancienne session", async () => {
-  const j = await joueur(2);
-  assert.ok(jeu.debloquer(j.id));
-  assert.equal((await appel('etat', null, j.cookie)).data.phase, 'connexion');
-  const retour = await joueur(2);
-  assert.equal(retour.id, j.id);
-  assert.equal((await connexion('token-eleve-2')).statut, 409);
+test('se déconnecter ferme cette session, pas les autres', async () => {
+  const [poste, portable] = [await joueur(4), await joueur(4)];
+  const r = await appel('deconnexion', {}, poste.cookie);
+  assert.equal(r.data.phase, 'connexion');
+  assert.match(r.setCookie, /^gmiq_session=;.*Max-Age=0/);
+  assert.equal((await appel('etat', null, poste.cookie)).data.phase, 'connexion');
+  assert.equal((await appel('etat', null, portable.cookie)).data.phase, 'jeu');
 });
 
 test('la photo non https est ignorée et les routes exigent une session', async () => {

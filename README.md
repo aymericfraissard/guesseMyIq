@@ -1,6 +1,6 @@
 # Guess my IQ
 
-Chaque élève se connecte une fois avec son token EFE, puis vote sur le QI des autres. Le « QI » affiché
+Chaque élève se connecte avec son token EFE, puis vote sur le QI des autres. Le « QI » affiché
 est la moyenne des votes de la classe.
 
 Il faut Node.js 24 ou plus. Aucune dépendance à installer : la base est le SQLite intégré à Node.
@@ -54,20 +54,19 @@ Les logs : `journalctl -u guess-my-iq`.
   navigateur permettrait de se faire passer pour un autre élève.
 - Le token n'est ni enregistré ni écrit dans les logs. Il donne accès au compte EFE de la personne :
   ne pas ajouter de log des requêtes `/api/connexion`.
-- L'`id` EFE est unique dans la base : une deuxième connexion est refusée, même avec un nouveau token.
-  Ensuite, un cookie garde le joueur connecté 180 jours.
+- On peut se reconnecter autant de fois qu'on veut, sur plusieurs appareils. L'`id` EFE est unique dans la
+  base : on retrouve toujours le même compte et les mêmes votes. Un cookie garde le joueur connecté
+  180 jours : sur un poste partagé, utiliser le bouton Déconnexion avant de laisser la place.
 
 ## Administration
 
 ```powershell
 npm run admin
-npm run admin -- debloquer 3
 npm run admin -- supprimer 3
 ```
 
-La première commande liste les joueurs avec leur numéro. `debloquer` autorise une nouvelle connexion
-(cookie perdu, changement d'appareil) en gardant les votes. `supprimer` efface le joueur et tous les
-votes donnés ou reçus ; il pourra alors se réinscrire de zéro.
+La première commande liste les joueurs avec leur numéro. `supprimer` efface le joueur et tous les votes
+donnés ou reçus ; il peut ensuite se reconnecter et repartir de zéro.
 
 ## Règles
 

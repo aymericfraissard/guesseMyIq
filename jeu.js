@@ -33,7 +33,6 @@ export function ouvrirJeu(chemin, maintenant = Date.now) {
       prenom TEXT NOT NULL,
       nom TEXT NOT NULL,
       photo TEXT,
-      connexion_utilisee INTEGER NOT NULL DEFAULT 1,
       cree_le INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS sessions (
@@ -52,19 +51,15 @@ export function ouvrirJeu(chemin, maintenant = Date.now) {
 
   // CONNEXION ====================
 
-  // Une seule requête pour que deux connexions simultanées ne passent pas toutes les deux :
-  // si l'élève existe déjà et n'a pas été débloqué par l'admin, aucune ligne n'est renvoyée.
+  // Se reconnecter rouvre le même compte (efe_id unique) : les votes sont gardés,
+  // et personne ne peut voter deux fois.
   function connecter({ efeId, prenom, nom, photo }) {
     const ligne = db.prepare(`
       INSERT INTO eleves (efe_id, prenom, nom, photo, cree_le) VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT (efe_id) DO UPDATE SET
-        connexion_utilisee = 1, prenom = excluded.prenom, nom = excluded.nom, photo = excluded.photo
-      WHERE connexion_utilisee = 0
+      ON CONFLICT (efe_id) DO UPDATE SET prenom = excluded.prenom, nom = excluded.nom, photo = excluded.photo
       RETURNING id
     `).get(efeId, prenom, nom, photo, maintenant());
-    if (!ligne) {
-      throw new ErreurJeu(409, "Tu t'es déjà connecté·e une fois. Reviens sur le navigateur utilisé ce jour-là, ou demande à l'organisateur de te débloquer.");
-    }
+    db.prepare('DELETE FROM sessions WHERE expire_le <= ?').run(maintenant());
     const cookie = randomBytes(32).toString('base64url');
     db.prepare('INSERT INTO sessions (hash, eleve_id, expire_le) VALUES (?, ?, ?)')
       .run(hacher(cookie), ligne.id, maintenant() + DUREE_SESSION);
@@ -77,6 +72,11 @@ export function ouvrirJeu(chemin, maintenant = Date.now) {
       SELECT e.id, e.prenom, e.nom, e.photo FROM sessions s JOIN eleves e ON e.id = s.eleve_id
       WHERE s.hash = ? AND s.expire_le > ?
     `).get(hacher(cookie), maintenant());
+  }
+
+  // Ferme seulement cette session : les autres appareils de l'élève restent connectés
+  function deconnecter(cookie) {
+    if (cookie) db.prepare('DELETE FROM sessions WHERE hash = ?').run(hacher(cookie));
   }
 
   // VOTES ====================
@@ -120,20 +120,14 @@ export function ouvrirJeu(chemin, maintenant = Date.now) {
   // ADMIN ====================
 
   const lister = () => db.prepare(`
-    SELECT e.id, e.prenom, e.nom, e.connexion_utilisee,
+    SELECT e.id, e.prenom, e.nom,
            (SELECT COUNT(*) FROM votes WHERE auteur_id = e.id) AS donnes,
            (SELECT COUNT(*) FROM votes WHERE cible_id = e.id) AS recus
     FROM eleves e ORDER BY e.id
   `).all();
 
-  // Autorise UNE nouvelle connexion (cookie perdu, changement d'appareil…), les votes sont gardés
-  function debloquer(id) {
-    db.prepare('DELETE FROM sessions WHERE eleve_id = ?').run(id);
-    return db.prepare('UPDATE eleves SET connexion_utilisee = 0 WHERE id = ?').run(id).changes > 0;
-  }
-
   // Efface l'élève et tous les votes donnés ou reçus
   const supprimer = (id) => db.prepare('DELETE FROM eleves WHERE id = ?').run(id).changes > 0;
 
-  return { connecter, eleveDeSession, voter, etat, lister, debloquer, supprimer, fermer: () => db.close() };
+  return { connecter, deconnecter, eleveDeSession, voter, etat, lister, supprimer, fermer: () => db.close() };
 }

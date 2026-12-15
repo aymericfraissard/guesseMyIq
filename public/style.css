@@ -104,6 +104,7 @@ code { background: #fff; padding: .05em .35em; border-radius: 5px; overflow-wrap
 
 .secondaire { background: #fff; border: 1.5px solid var(--encre-douce); border-radius: 9px; padding: .75rem 1.2rem; font-weight: 600; }
 .secondaire:hover:not(:disabled) { border-color: var(--bleu); background: var(--papier); }
+.petit { padding: .35rem .8rem; font-size: .95rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 .titre-liste { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; margin-bottom: .9rem; }
 .titre-liste h2 { margin: 0; }

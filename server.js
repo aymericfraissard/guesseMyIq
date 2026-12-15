@@ -99,6 +99,12 @@ export function creerServeur({ jeu, efeApi = 'https://efe.tspro.fr', tls = null 
 
   async function routerApi(req, res, route) {
     if (route === 'POST /api/connexion') return connexion(req, res);
+    if (route === 'POST /api/deconnexion') {
+      await lireCorps(req);
+      jeu.deconnecter(lireCookie(req));
+      res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+      return { phase: 'connexion' };
+    }
 
     const eleve = jeu.eleveDeSession(lireCookie(req));
     if (route === 'GET /api/etat') {

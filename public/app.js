@@ -73,7 +73,8 @@ function afficher(nouvelEtat) {
   etat = nouvelEtat;
   document.getElementById('erreur').hidden = true;
   document.getElementById('moi').replaceChildren(
-    ...(etat.moi ? [h('span', { className: 'nom-moi' }, nomComplet(etat.moi)), avatar(etat.moi)] : []));
+    ...(etat.moi ? [h('span', { className: 'nom-moi' }, nomComplet(etat.moi)), avatar(etat.moi),
+      h('button', { className: 'secondaire petit', onclick: () => agir(deconnecter) }, 'Déconnexion')] : []));
   ecran.replaceChildren(ECRANS[etat.phase]());
   ecran.focus({ preventScroll: true });
 }
@@ -83,6 +84,12 @@ async function recharger() {
 }
 
 // CONNEXION ====================
+
+async function deconnecter() {
+  const suite = await api('deconnexion', {});
+  cibleId = null;
+  afficher(suite);
+}
 
 const connexionEnClair = location.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(location.hostname);
 
@@ -110,7 +117,6 @@ function ecranConnexion() {
       h('h1', {}, 'Quel QI tu donnes à ', h('mark', {}, 'ta classe'), ' ?'),
       h('p', {}, 'Donne un QI à chaque personne, puis découvre la moyenne des votes de la classe. Les votes sont anonymes pour les autres joueurs.'),
       h('p', {}, 'En entrant, tu participes aussi : les autres verront ton nom et ta photo, et voteront sur ton QI. C’est pour rire, ça ne mesure rien.'),
-      h('p', {}, h('strong', {}, 'Une seule connexion par personne.'), ' Utilise l’appareil et le navigateur avec lesquels tu veux jouer, et évite la navigation privée.'),
       h('h2', {}, 'Où trouver mon token ?'),
       h('ol', { className: 'aide' },
         h('li', {}, 'Sur un ordinateur, connecte-toi sur ', h('code', {}, 'efe.tspro.fr'), '.'),
