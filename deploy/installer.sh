@@ -17,8 +17,8 @@ erreur() { echo "Erreur : $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || erreur "à lancer avec sudo."
 [[ "$IP" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || erreur "« $IP » n'est pas une IP. Relance sans argument, ou avec l'IP de la VM."
 [ "$SOURCE" != "$APP" ] || erreur "lance le script depuis une copie du projet, pas depuis $APP."
-for outil in openssl curl tar xz systemctl; do
-  command -v "$outil" >/dev/null || erreur "il manque « $outil » (apt install openssl curl tar xz-utils)."
+for outil in curl tar xz systemctl; do
+  command -v "$outil" >/dev/null || erreur "il manque « $outil » (apt install curl tar xz-utils)."
 done
 
 # NODE 24 ====================
@@ -59,21 +59,13 @@ install -m 644 "$SOURCE"/{server,jeu,admin}.js "$SOURCE/package.json" "$APP/"
 install -m 644 "$SOURCE"/public/* "$APP/public/"
 
 install -d -m 750 -g "$UTILISATEUR" "$CONF"
-if [ ! -f "$CONF/cert.pem" ] || ! openssl x509 -in "$CONF/cert.pem" -noout -checkip "$IP" | grep -q 'does match'; then
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 \
-    -subj "/CN=Guess my IQ" -addext "subjectAltName=IP:$IP" \
-    -keyout "$CONF/cle.pem" -out "$CONF/cert.pem"
-fi
-
 cat > "$CONF/env" <<EOF
 HOST=0.0.0.0
 PORT=$PORT
 DB_PATH=/var/lib/$NOM/jeu.db
-TLS_CERT=$CONF/cert.pem
-TLS_KEY=$CONF/cle.pem
 EOF
-chgrp "$UTILISATEUR" "$CONF"/{env,cert.pem,cle.pem}
-chmod 640 "$CONF"/{env,cert.pem,cle.pem}
+chgrp "$UTILISATEUR" "$CONF/env"
+chmod 640 "$CONF/env"
 
 cat > /etc/systemd/system/$NOM.service <<EOF
 [Unit]
@@ -116,7 +108,7 @@ systemctl restart $NOM
 
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   sleep 1
-  if curl -fsS --cacert "$CONF/cert.pem" "https://$IP:$PORT/api/etat" >/dev/null 2>&1; then PRET=1; break; fi
+  if curl -fsS --noproxy "*" "http://$IP:$PORT/api/etat" >/dev/null 2>&1; then PRET=1; break; fi
 done
 [ "${PRET:-}" ] || erreur "le service ne répond pas, voir : journalctl -u $NOM -n 30"
 
@@ -124,7 +116,6 @@ curl -s -o /dev/null -m 10 https://efe.tspro.fr \
   || echo "Attention : la VM n'arrive pas à joindre efe.tspro.fr, les connexions échoueront."
 
 echo
-echo "C'est en ligne : https://$IP:$PORT"
-echo "Empreinte du certificat à montrer à la classe :"
-openssl x509 -in "$CONF/cert.pem" -noout -fingerprint -sha256
+echo "C'est en ligne : http://$IP:$PORT"
+echo "Attention : en HTTP, les tokens EFE circulent en clair entre les postes et la VM."
 echo "Si un pare-feu est actif sur la VM, ouvre le port $PORT en TCP."

@@ -32,14 +32,17 @@ Copier le dossier sur la VM, puis lancer dedans :
 sudo bash deploy/installer.sh [IP_DE_LA_VM]
 ```
 
-Le script installe un service systemd qui redémarre tout seul, crée un certificat HTTPS et affiche
-l'adresse à donner à la classe. Le relancer met le code à jour en gardant la base et le certificat.
+Le script installe un service systemd qui redémarre tout seul et affiche l'adresse à donner à la
+classe (`http://IP:3443`). Le relancer met le code à jour en gardant la base.
 Si Node 24 manque, il est téléchargé depuis nodejs.org dans `/opt/guess-my-iq-node`, sans toucher au
 Node du système.
 
-Le certificat est auto-signé : le navigateur affiche un avertissement à la première visite. Afficher
-l'empreinte SHA-256 donnée par le script au tableau permet à chacun de vérifier qu'il est sur le bon
-serveur avant de coller son token. La VM doit pouvoir joindre `https://efe.tspro.fr`.
+La VM doit pouvoir joindre `https://efe.tspro.fr`.
+
+Le jeu est servi en **HTTP** : entre le poste d'un élève et la VM, son token EFE circule en clair et peut
+être intercepté sur le réseau. La page de connexion prévient les joueurs. Pour passer en HTTPS sans
+avertissement du navigateur, il faut un nom de domaine et un certificat reconnu ; le serveur l'accepte
+avec les variables `TLS_CERT` et `TLS_KEY`.
 
 Sur la VM, l'administration passe par `sudo guess-my-iq-admin` (mêmes options que ci-dessous).
 Les logs : `journalctl -u guess-my-iq`.

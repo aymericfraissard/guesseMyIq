@@ -84,13 +84,18 @@ async function recharger() {
 
 // CONNEXION ====================
 
+const connexionEnClair = location.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(location.hostname);
+
 function ecranConnexion() {
   const token = h('input', { type: 'password', id: 'token', autocomplete: 'off', required: true });
   const formulaire = h('form', { className: 'feuille' },
     h('label', { htmlFor: 'token' }, 'Token EFE'), token,
     h('button', { className: 'principal' }, 'Entrer dans le jeu'),
     h('p', { className: 'doux apres' },
-      'Ton token donne accès à ton compte EFE. Le serveur du jeu le reçoit, demande à EFE qui tu es, puis l’oublie : il n’est pas enregistré.'));
+      'Ton token donne accès à ton compte EFE. Le serveur du jeu le reçoit, demande à EFE qui tu es, puis l’oublie : il n’est pas enregistré.'),
+    connexionEnClair && h('p', { className: 'doux' },
+      h('strong', {}, 'La connexion à ce jeu n’est pas chiffrée (HTTP). '),
+      'Quelqu’un sur le même réseau pourrait intercepter ton token pendant l’envoi.'));
   formulaire.addEventListener('submit', (e) => {
     e.preventDefault();
     agir(async () => {

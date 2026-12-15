@@ -3,7 +3,9 @@ import { createServer as createServerHttps } from 'node:https';
 import { readFileSync } from 'node:fs';
 import { ouvrirJeu, ErreurJeu } from './jeu.js';
 
-const COOKIE = 'gmiq';
+// Pas « gmiq » : les navigateurs passés par l'ancienne version HTTPS ont gardé un cookie Secure
+// de ce nom, et refusent qu'une page HTTP le remplace.
+const COOKIE = 'gmiq_session';
 const MAX_CONNEXIONS_PAR_MINUTE = 60; // pour tout le serveur : la classe partage souvent la même IP
 
 const FICHIERS = {
