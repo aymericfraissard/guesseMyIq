@@ -1,0 +1,13 @@
+{
+  "name": "guess-my-iq",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "demo": "node demo.js",
+    "admin": "node --env-file-if-exists=.env admin.js",
+    "test": "node --test test/jeu.test.js"
+  }
+}

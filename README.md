@@ -1,0 +1,81 @@
+# Guess my IQ
+
+Chaque élève se connecte une fois avec son token EFE, puis vote sur le QI des autres. Le « QI » affiché
+est la moyenne des votes de la classe.
+
+Il faut Node.js 24 ou plus. Aucune dépendance à installer : la base est le SQLite intégré à Node.
+
+## Essayer
+
+```powershell
+npm run demo
+```
+
+Ouvre `http://localhost:3001` et entre avec `demo-token-1` (jusqu'à `demo-token-9`). La démo utilise
+un faux serveur EFE et une base en mémoire : ton vrai token n'est pas consommé.
+
+## Lancer pour de vrai
+
+1. Copier `.env.example` en `.env` et choisir un `CODE_CLASSE`. EFE confirme seulement que quelqu'un
+   est élève : sans ce code, un élève d'une autre classe pourrait entrer.
+2. `npm start`, puis ouvrir `http://localhost:3000`.
+
+Par défaut, le serveur n'est accessible que depuis ce PC.
+
+## Installer sur la VM (Debian / Ubuntu, réseau local)
+
+Copier le dossier sur la VM, puis lancer dedans :
+
+```bash
+sudo bash deploy/installer.sh CODE_DE_CLASSE [IP_DE_LA_VM]
+```
+
+Le script installe un service systemd qui redémarre tout seul, crée un certificat HTTPS et affiche
+l'adresse à donner à la classe. Le relancer met le code à jour en gardant la base et le certificat.
+Si Node 24 manque, il est téléchargé depuis nodejs.org dans `/opt/guess-my-iq-node`, sans toucher au
+Node du système.
+
+Le certificat est auto-signé : le navigateur affiche un avertissement à la première visite. Afficher
+l'empreinte SHA-256 donnée par le script au tableau permet à chacun de vérifier qu'il est sur le bon
+serveur avant de coller son token. La VM doit pouvoir joindre `https://efe.tspro.fr`.
+
+Sur la VM, l'administration passe par `sudo guess-my-iq-admin` (mêmes options que ci-dessous).
+Les logs : `journalctl -u guess-my-iq`.
+
+## Connexion
+
+- Le navigateur envoie le token au serveur, qui appelle `POST https://efe.tspro.fr/auth/verify-token`
+  (même requête que [allred](https://github.com/aurelienamat/allred)). Faire la vérification dans le
+  navigateur permettrait de se faire passer pour un autre élève.
+- Le token n'est ni enregistré ni écrit dans les logs. Il donne accès au compte EFE de la personne :
+  ne pas ajouter de log des requêtes `/api/connexion`.
+- L'`id` EFE est unique dans la base : une deuxième connexion est refusée, même avec un nouveau token.
+  Ensuite, un cookie garde le joueur connecté 180 jours.
+
+## Administration
+
+```powershell
+npm run admin
+npm run admin -- debloquer 3
+npm run admin -- supprimer 3
+```
+
+La première commande liste les joueurs avec leur numéro. `debloquer` autorise une nouvelle connexion
+(cookie perdu, changement d'appareil) en gardant les votes. `supprimer` efface le joueur et tous les
+votes donnés ou reçus ; il pourra alors se réinscrire de zéro.
+
+## Règles
+
+- Une personne apparaît dans la liste dès qu'elle s'est connectée.
+- Un vote par personne, de 60 à 160, modifiable. On ne vote pas pour soi-même.
+- La moyenne d'une personne s'affiche après avoir voté pour elle, pour ne pas influencer le vote.
+- Il faut au moins 3 votes pour afficher une moyenne : avec moins, on devinerait qui a voté quoi.
+- Les votes sont anonymes pour les joueurs. Ils sont dans la base, donc lisibles par qui y a accès.
+
+## Fichiers
+
+- `server.js` : routes HTTP et vérification du token
+- `jeu.js` : base de données et règles
+- `public/` : interface
+- `deploy/installer.sh` : installation sur la VM
+- `demo.js`, `admin.js`, `test/` : démo, administration, tests (`npm test`)

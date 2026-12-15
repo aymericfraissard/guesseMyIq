@@ -1,0 +1,233 @@
+const QI_MIN = 60;
+const QI_MAX = 160;
+
+const ecran = document.getElementById('ecran');
+let etat = null;
+let cibleId = null; // personne affichée dans le panneau de vote
+
+// OUTILS ====================
+
+// Crée un élément. Les textes passent toujours par des noeuds texte :
+// un nom d'élève ne peut donc pas injecter de HTML.
+function h(balise, props = {}, ...enfants) {
+  const el = Object.assign(document.createElement(balise), props);
+  el.append(...enfants.flat().filter((e) => e !== null && e !== undefined && e !== false));
+  return el;
+}
+
+let cacherErreur;
+function montrerErreur(message) {
+  const zone = document.getElementById('erreur');
+  zone.textContent = message;
+  zone.hidden = false;
+  clearTimeout(cacherErreur);
+  cacherErreur = setTimeout(() => { zone.hidden = true; }, 7000);
+}
+
+async function api(chemin, corps) {
+  let reponse;
+  let data;
+  try {
+    reponse = await fetch('/api/' + chemin, corps && {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(corps),
+    });
+    data = await reponse.json();
+  } catch {
+    throw new Error('Le serveur du jeu ne répond pas. Vérifie ta connexion.');
+  }
+  if (!reponse.ok) throw new Error(data.erreur);
+  return data;
+}
+
+// Lance une action en bloquant les boutons, pour éviter les doubles clics
+async function agir(action) {
+  const boutons = [...ecran.querySelectorAll('button:not(:disabled)')];
+  boutons.forEach((b) => { b.disabled = true; });
+  try {
+    await action();
+  } catch (err) {
+    montrerErreur(err.message);
+  } finally {
+    boutons.forEach((b) => { b.disabled = false; });
+  }
+}
+
+const nomComplet = (p) => `${p.prenom} ${p.nom}`.trim();
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+
+function avatar(p, classe = '') {
+  const initiales = ((p.prenom[0] ?? '') + (p.nom[0] ?? '')).toUpperCase();
+  const rond = h('span', { className: 'avatar ' + classe, ariaHidden: 'true' }, initiales);
+  if (p.photo) {
+    // Les initiales restent affichées si EFE refuse de servir la photo ici
+    const img = h('img', { alt: '' });
+    img.addEventListener('load', () => rond.replaceChildren(img));
+    img.src = p.photo;
+  }
+  return rond;
+}
+
+function afficher(nouvelEtat) {
+  etat = nouvelEtat;
+  document.getElementById('erreur').hidden = true;
+  document.getElementById('moi').replaceChildren(
+    ...(etat.moi ? [h('span', { className: 'nom-moi' }, nomComplet(etat.moi)), avatar(etat.moi)] : []));
+  ecran.replaceChildren(ECRANS[etat.phase]());
+  ecran.focus({ preventScroll: true });
+}
+
+async function recharger() {
+  afficher(await api('etat'));
+}
+
+// CONNEXION ====================
+
+function ecranConnexion() {
+  const token = h('input', { type: 'password', id: 'token', autocomplete: 'off', required: true });
+  const code = h('input', { type: 'text', id: 'code', autocomplete: 'off', required: true });
+  const formulaire = h('form', { className: 'feuille' },
+    etat.codeRequis && [h('label', { htmlFor: 'code' }, 'Code de la classe'), code],
+    h('label', { htmlFor: 'token' }, 'Token EFE'), token,
+    h('button', { className: 'principal' }, 'Entrer dans le jeu'),
+    h('p', { className: 'doux apres' },
+      'Ton token donne accès à ton compte EFE. Le serveur du jeu le reçoit, demande à EFE qui tu es, puis l’oublie : il n’est pas enregistré.'));
+  formulaire.addEventListener('submit', (e) => {
+    e.preventDefault();
+    agir(async () => {
+      const suite = await api('connexion', { token: token.value.trim(), code: code.value });
+      token.value = '';
+      afficher(suite);
+    });
+  });
+
+  return h('div', { className: 'deux' },
+    h('section', {},
+      h('h1', {}, 'Quel QI tu donnes à ', h('mark', {}, 'ta classe'), ' ?'),
+      h('p', {}, 'Donne un QI à chaque personne, puis découvre la moyenne des votes de la classe. Les votes sont anonymes pour les autres joueurs.'),
+      h('p', {}, 'En entrant, tu participes aussi : les autres verront ton nom et ta photo, et voteront sur ton QI. C’est pour rire, ça ne mesure rien.'),
+      h('p', {}, h('strong', {}, 'Une seule connexion par personne.'), ' Utilise l’appareil et le navigateur avec lesquels tu veux jouer, et évite la navigation privée.'),
+      h('h2', {}, 'Où trouver mon token ?'),
+      h('ol', { className: 'aide' },
+        h('li', {}, 'Sur un ordinateur, connecte-toi sur ', h('code', {}, 'efe.tspro.fr'), '.'),
+        h('li', {}, 'Appuie sur F12, puis ouvre l’onglet Application.'),
+        h('li', {}, 'À gauche : Local storage, puis ', h('code', {}, 'https://efe.tspro.fr'), '.'),
+        h('li', {}, 'Copie la valeur de la ligne ', h('code', {}, 'student_token'), '.'))),
+    formulaire);
+}
+
+// JEU ====================
+
+const position = (qi) => `${((qi - QI_MIN) / (QI_MAX - QI_MIN)) * 100}%`;
+
+function repere(qi, classe = '') {
+  const trait = h('div', { className: 'repere ' + classe });
+  trait.style.left = position(qi);
+  return trait;
+}
+
+function courbe(...reperes) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  let d = 'M0 100';
+  for (let x = 0; x <= 100; x += 2) {
+    const qi = QI_MIN + (x / 100) * (QI_MAX - QI_MIN);
+    d += ` L${x} ${(100 - 92 * Math.exp(-((qi - 105) ** 2) / 450)).toFixed(2)}`;
+  }
+  const chemin = document.createElementNS(ns, 'path');
+  chemin.setAttribute('d', d + ' L100 100');
+  svg.append(chemin);
+  return h('div', { className: 'courbe' }, svg, reperes);
+}
+
+function graduations() {
+  return h('div', { className: 'graduations', ariaHidden: 'true' }, [60, 80, 100, 120, 140, 160].map((n) => {
+    const marque = h('span', {}, n);
+    marque.style.left = position(n);
+    return marque;
+  }));
+}
+
+function messageMoyenne(p) {
+  if (p.votes === 0) return 'Aucun vote pour l’instant.';
+  if (p.moyenne === null) return `${pluriel(p.votes, 'vote')}. La moyenne s’affiche à partir de ${etat.minVotes}.`;
+  return `Moyenne de ${pluriel(p.votes, 'vote')}.`;
+}
+
+function panneauVote(cible, suivant) {
+  const dejaVote = cible.monVote !== null;
+  const depart = cible.monVote ?? 100;
+  const valeur = h('div', { className: 'valeur chiffre', ariaHidden: 'true' }, depart);
+  const trait = repere(depart);
+  const curseur = h('input', { type: 'range', min: QI_MIN, max: QI_MAX, value: depart, ariaLabel: `Le QI que tu donnes à ${nomComplet(cible)}` });
+  const voter = h('button', {
+    className: dejaVote ? 'secondaire' : 'principal',
+    disabled: dejaVote,
+    onclick: () => agir(async () => afficher(await api('voter', { cible: cible.id, valeur: Number(curseur.value) }))),
+  }, dejaVote ? 'Modifier mon vote' : 'Voter');
+  curseur.addEventListener('input', () => {
+    valeur.textContent = curseur.value;
+    trait.style.left = position(Number(curseur.value));
+    voter.disabled = dejaVote && Number(curseur.value) === depart;
+  });
+
+  return h('section', { className: 'feuille' },
+    h('div', { className: 'cible' }, avatar(cible, 'grand'), h('h2', {}, nomComplet(cible))),
+    valeur,
+    courbe(trait, ...(cible.moyenne !== null ? [repere(cible.moyenne, 'vrai')] : [])),
+    curseur, graduations(),
+    dejaVote && h('dl', { className: 'resultat' },
+      h('div', {}, h('dt', {}, 'Ton vote'), h('dd', { className: 'chiffre' }, depart)),
+      cible.moyenne !== null && h('div', {}, h('dt', {}, 'La classe'), h('dd', { className: 'chiffre vrai' }, cible.moyenne))),
+    dejaVote && h('p', { className: 'doux' }, messageMoyenne(cible)),
+    h('div', { className: 'actions' },
+      dejaVote && suivant && h('button', { className: 'principal', onclick: () => choisir(suivant.id) }, 'Personne suivante'),
+      voter),
+    !dejaVote && h('p', { className: 'doux apres' }, 'La moyenne de la classe apparaît après ton vote.'));
+}
+
+function choisir(id) {
+  cibleId = id;
+  afficher(etat);
+  ecran.scrollIntoView({ block: 'start' });
+}
+
+function ecranJeu() {
+  const aVoter = etat.joueurs.filter((j) => j.monVote === null);
+  const cible = etat.joueurs.find((j) => j.id === cibleId) ?? aVoter[0] ?? etat.joueurs[0];
+  cibleId = cible?.id ?? null;
+  const suivant = aVoter.find((j) => j.id !== cibleId);
+  const faits = etat.joueurs.length - aVoter.length;
+  const actualiser = () => h('button', { className: 'secondaire', onclick: () => agir(recharger) }, 'Actualiser');
+
+  return h('div', { className: 'jeu' },
+    h('div', { className: 'pile' },
+      cible ? panneauVote(cible, suivant) : h('section', { className: 'feuille' },
+        h('h2', {}, 'Tu es la première personne connectée'),
+        h('p', {}, 'Les autres apparaîtront ici dès qu’ils seront entrés.'),
+        actualiser()),
+      cible && h('section', { className: 'feuille' },
+        h('div', { className: 'titre-liste' }, h('h2', {}, `La classe : ${pluriel(faits, 'vote')} sur ${etat.joueurs.length}`), actualiser()),
+        h('ul', { className: 'liste' }, etat.joueurs.map((j) => h('li', {},
+          h('button', { className: 'rangee' + (j.id === cibleId ? ' actif' : ''), onclick: () => choisir(j.id) },
+            avatar(j),
+            h('span', { className: 'nom' }, nomComplet(j)),
+            h('span', { className: 'droite' }, j.monVote === null ? 'À voter' : j.moyenne === null ? 'Voté' : `QI ${j.moyenne}`))))))),
+    h('aside', { className: 'pile' },
+      h('section', { className: 'feuille' },
+        h('h2', {}, 'Ton QI selon la classe'),
+        h('div', { className: 'mon-qi chiffre' }, etat.moi.moyenne ?? '?'),
+        h('p', { className: 'doux' }, messageMoyenne(etat.moi)))));
+}
+
+const ECRANS = { connexion: ecranConnexion, jeu: ecranJeu };
+
+recharger().catch((err) => {
+  ecran.replaceChildren(
+    h('p', {}, err.message),
+    h('button', { className: 'principal', onclick: () => location.reload() }, 'Réessayer'));
+});
