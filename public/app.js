@@ -1,9 +1,11 @@
-const QI_MIN = 60;
-const QI_MAX = 160;
+const QI_MIN = 0;
+const QI_MAX = 200;
 
 const ecran = document.getElementById('ecran');
 let etat = null;
 let cibleId = null; // personne affichée dans le panneau de vote
+let onglet = 'qi'; // 'qi' ou 'questions'
+const brouillons = new Map(); // question -> personne sélectionnée mais pas encore validée
 
 // OUTILS ====================
 
@@ -88,6 +90,8 @@ async function recharger() {
 async function deconnecter() {
   const suite = await api('deconnexion', {});
   cibleId = null;
+  onglet = 'qi';
+  brouillons.clear();
   afficher(suite);
 }
 
@@ -115,8 +119,9 @@ function ecranConnexion() {
   return h('div', { className: 'deux' },
     h('section', {},
       h('h1', {}, 'Quel QI tu donnes à ', h('mark', {}, 'ta classe'), ' ?'),
-      h('p', {}, 'Donne un QI à chaque personne, puis découvre la moyenne des votes de la classe. Les votes sont anonymes pour les autres joueurs.'),
+      h('p', {}, 'Donne un QI à chaque personne, puis découvre la moyenne des votes de la classe. Ces votes sont anonymes pour les autres joueurs.'),
       h('p', {}, 'En entrant, tu participes aussi : les autres verront ton nom et ta photo, et voteront sur ton QI. C’est pour rire, ça ne mesure rien.'),
+      h('p', {}, 'Il y a aussi un questionnaire ', h('strong', {}, 'non anonyme'), ' : on pourra te choisir, et toute la classe voit qui a choisi qui.'),
       h('h2', {}, 'Où trouver mon token ?'),
       h('ol', { className: 'aide' },
         h('li', {}, 'Sur un ordinateur, connecte-toi sur ', h('code', {}, 'efe.tspro.fr'), '.'),
@@ -143,9 +148,9 @@ function courbe(...reperes) {
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('aria-hidden', 'true');
   let d = 'M0 100';
-  for (let x = 0; x <= 100; x += 2) {
+  for (let x = 0; x <= 100; x += 1) {
     const qi = QI_MIN + (x / 100) * (QI_MAX - QI_MIN);
-    d += ` L${x} ${(100 - 92 * Math.exp(-((qi - 105) ** 2) / 450)).toFixed(2)}`;
+    d += ` L${x} ${(100 - 92 * Math.exp(-((qi - 100) ** 2) / 1250)).toFixed(2)}`;
   }
   const chemin = document.createElementNS(ns, 'path');
   chemin.setAttribute('d', d + ' L100 100');
@@ -154,7 +159,7 @@ function courbe(...reperes) {
 }
 
 function graduations() {
-  return h('div', { className: 'graduations', ariaHidden: 'true' }, [60, 80, 100, 120, 140, 160].map((n) => {
+  return h('div', { className: 'graduations', ariaHidden: 'true' }, [0, 50, 100, 150, 200].map((n) => {
     const marque = h('span', {}, n);
     marque.style.left = position(n);
     return marque;
@@ -205,7 +210,7 @@ function choisir(id) {
   ecran.scrollIntoView({ block: 'start' });
 }
 
-function ecranJeu() {
+function ecranQi() {
   const aVoter = etat.joueurs.filter((j) => j.monVote === null);
   const cible = etat.joueurs.find((j) => j.id === cibleId) ?? aVoter[0] ?? etat.joueurs[0];
   cibleId = cible?.id ?? null;
@@ -231,6 +236,61 @@ function ecranJeu() {
         h('h2', {}, 'Ton QI selon la classe'),
         h('div', { className: 'mon-qi chiffre' }, etat.moi.moyenne ?? '?'),
         h('p', { className: 'doux' }, messageMoyenne(etat.moi)))));
+}
+
+// QUESTIONNAIRE SIGNE ====================
+
+function carteQuestion(q) {
+  const personnes = new Map([etat.moi, ...etat.joueurs].map((p) => [p.id, p]));
+  const depart = brouillons.get(q.id) ?? q.monChoix ?? '';
+  const liste = h('select', { id: 'q-' + q.id },
+    h('option', { value: '', disabled: true }, 'Choisis quelqu’un'),
+    etat.joueurs.map((j) => h('option', { value: j.id }, nomComplet(j))));
+  liste.value = depart;
+  const pareil = () => liste.value === '' || Number(liste.value) === q.monChoix;
+  const valider = h('button', {
+    className: q.monChoix === null ? 'principal' : 'secondaire',
+    disabled: pareil(),
+    onclick: () => agir(async () => {
+      const suite = await api('choisir', { question: q.id, cible: Number(liste.value) });
+      brouillons.delete(q.id);
+      afficher(suite);
+    }),
+  }, q.monChoix === null ? 'Répondre' : 'Changer');
+  liste.addEventListener('change', () => {
+    brouillons.set(q.id, Number(liste.value));
+    valider.disabled = pareil();
+  });
+
+  return h('section', { className: 'feuille' },
+    h('label', { className: 'titre-question', htmlFor: 'q-' + q.id }, q.texte),
+    h('div', { className: 'actions' }, liste, valider),
+    q.monChoix === null
+      ? h('p', { className: 'doux apres' }, `${pluriel(q.nombre, 'réponse')}. Réponds pour voir qui a choisi qui.`)
+      : h('ul', { className: 'liste apres' }, q.reponses.map((r) => h('li', { className: 'reponse' },
+        h('strong', {}, r.auteur === etat.moi.id ? 'Tu' : nomComplet(personnes.get(r.auteur))),
+        r.auteur === etat.moi.id ? ' as choisi ' : ' a choisi ',
+        h('strong', {}, r.cible === etat.moi.id ? 'toi' : nomComplet(personnes.get(r.cible)))))));
+}
+
+function ecranQuestions() {
+  return h('div', { className: 'pile' },
+    h('div', { className: 'titre-liste' },
+      h('p', { className: 'annonce' }, h('mark', {}, 'Rien n’est anonyme ici.'), ' Toute la classe voit ton nom et la personne que tu choisis.'),
+      h('button', { className: 'secondaire', onclick: () => agir(recharger) }, 'Actualiser')),
+    etat.joueurs.length === 0
+      ? h('section', { className: 'feuille' }, h('p', {}, 'Tu es la première personne connectée. Reviens quand il y aura quelqu’un à choisir.'))
+      : h('div', { className: 'questions' }, etat.questions.map(carteQuestion)));
+}
+
+function ecranJeu() {
+  const bouton = (nom, texte) => h('button', {
+    className: 'onglet', ariaPressed: String(onglet === nom),
+    onclick: () => { onglet = nom; afficher(etat); },
+  }, texte);
+  return h('div', {},
+    h('nav', { className: 'onglets', ariaLabel: 'Jeux' }, bouton('qi', 'QI de la classe'), bouton('questions', 'Qui choisis-tu ?')),
+    onglet === 'qi' ? ecranQi() : ecranQuestions());
 }
 
 const ECRANS = { connexion: ecranConnexion, jeu: ecranJeu };

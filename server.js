@@ -117,6 +117,11 @@ export function creerServeur({ jeu, efeApi = 'https://efe.tspro.fr', tls = null 
       jeu.voter(eleve.id, cible, valeur);
       return jeu.etat(eleve);
     }
+    if (route === 'POST /api/choisir') {
+      const { question, cible } = await lireCorps(req);
+      jeu.choisir(eleve.id, question, cible);
+      return jeu.etat(eleve);
+    }
     throw new ErreurJeu(404, 'Route inconnue.');
   }
 

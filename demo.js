@@ -2,6 +2,7 @@
 import { createServer } from 'node:http';
 import { ouvrirJeu } from './jeu.js';
 import { creerServeur } from './server.js';
+import { QUESTIONS } from './questions.js';
 
 const ELEVES = [['Camille', 'Roux'], ['Noa', 'Petit'], ['Inès', 'Garcia'], ['Sacha', 'Morel'], ['Lou', 'Bernard'], ['Malik', 'Diallo']];
 const PORT = Number(process.env.PORT || 3001);
@@ -21,6 +22,10 @@ const ids = ELEVES.map(([prenom, nom], i) => {
   return jeu.eleveDeSession(cookie).id;
 });
 for (const a of ids) for (const b of ids) if (a !== b) jeu.voter(a, b, 85 + Math.floor(Math.random() * 50));
+for (const a of ids) for (const q of QUESTIONS) {
+  const autres = ids.filter((b) => b !== a);
+  jeu.choisir(a, q.id, autres[Math.floor(Math.random() * autres.length)]);
+}
 
 fauxEfe.listen(0, '127.0.0.1', () => {
   const efeApi = `http://127.0.0.1:${fauxEfe.address().port}`;

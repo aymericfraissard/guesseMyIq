@@ -105,7 +105,7 @@ test('tout le monde vote sur tout le monde, sans test préalable', async () => {
 
 test('votes invalides refusés', async () => {
   const [a, b] = [await joueur(20), await joueur(21)];
-  for (const valeur of [59, 161, 100.5, '100', null]) {
+  for (const valeur of [-1, 201, 100.5, '100', null]) {
     assert.equal((await appel('voter', { cible: b.id, valeur }, a.cookie)).statut, 400);
   }
   assert.equal((await appel('voter', { cible: a.id, valeur: 100 }, a.cookie)).statut, 400);
@@ -117,4 +117,25 @@ test('supprimer un joueur efface ses votes', async () => {
   await appel('voter', { cible: b.id, valeur: 100 }, a.cookie);
   assert.ok(jeu.supprimer(a.id));
   assert.equal((await appel('etat', null, b.cookie)).data.moi.votes, 0);
+});
+
+test('questionnaire signé : les noms apparaissent après avoir répondu', async () => {
+  const [a, b, c] = [await joueur(40), await joueur(41), await joueur(42)];
+  const choisir = (qui, cible, question = 'ile') => appel('choisir', { question, cible }, qui.cookie);
+  const ile = (r) => r.data.questions.find((q) => q.id === 'ile');
+
+  await choisir(a, c.id);
+  const avant = ile(await appel('etat', null, b.cookie));
+  assert.deepEqual([avant.nombre, avant.monChoix, avant.reponses], [1, null, []]);
+
+  const apres = ile(await choisir(b, a.id));
+  assert.deepEqual(apres.reponses, [{ auteur: a.id, cible: c.id }, { auteur: b.id, cible: a.id }]);
+  assert.equal(ile(await choisir(b, c.id)).nombre, 2); // changer remplace
+
+  assert.equal((await choisir(a, a.id)).statut, 400);
+  assert.equal((await choisir(a, 99999)).statut, 404);
+  assert.equal((await choisir(a, b.id, 'inconnue')).statut, 400);
+
+  jeu.supprimer(c.id);
+  assert.equal(ile(await appel('etat', null, b.cookie)).nombre, 0);
 });

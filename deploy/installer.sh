@@ -55,7 +55,7 @@ fi
 id "$UTILISATEUR" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$UTILISATEUR"
 
 mkdir -p "$APP/public"
-install -m 644 "$SOURCE"/{server,jeu,admin}.js "$SOURCE/package.json" "$APP/"
+install -m 644 "$SOURCE"/{server,jeu,questions,admin}.js "$SOURCE/package.json" "$APP/"
 install -m 644 "$SOURCE"/public/* "$APP/public/"
 
 install -d -m 750 -g "$UTILISATEUR" "$CONF"

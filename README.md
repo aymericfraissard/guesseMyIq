@@ -1,7 +1,8 @@
 # Guess my IQ
 
 Chaque élève se connecte avec son token EFE, puis vote sur le QI des autres. Le « QI » affiché
-est la moyenne des votes de la classe.
+est la moyenne des votes de la classe. Un deuxième onglet pose des questions du type « Avec qui tu
+partirais sur une île déserte ? », avec des réponses visibles par tous.
 
 Il faut Node.js 24 ou plus. Aucune dépendance à installer : la base est le SQLite intégré à Node.
 
@@ -71,15 +72,18 @@ donnés ou reçus ; il peut ensuite se reconnecter et repartir de zéro.
 ## Règles
 
 - Une personne apparaît dans la liste dès qu'elle s'est connectée.
-- Un vote par personne, de 60 à 160, modifiable. On ne vote pas pour soi-même.
+- Un vote par personne, de 0 à 200, modifiable. On ne vote pas pour soi-même.
 - La moyenne d'une personne s'affiche après avoir voté pour elle, pour ne pas influencer le vote.
 - Il faut au moins 3 votes pour afficher une moyenne : avec moins, on devinerait qui a voté quoi.
-- Les votes sont anonymes pour les joueurs. Ils sont dans la base, donc lisibles par qui y a accès.
+- Les votes de QI sont anonymes pour les joueurs. Ils sont dans la base, donc lisibles par qui y a accès.
+- Le questionnaire est signé : après avoir répondu à une question, on voit qui a choisi qui. Un choix
+  par question, modifiable. Les questions se changent dans `questions.js`.
 
 ## Fichiers
 
 - `server.js` : routes HTTP et vérification du token
 - `jeu.js` : base de données et règles
+- `questions.js` : questions du questionnaire signé
 - `public/` : interface
 - `deploy/installer.sh` : installation sur la VM
 - `demo.js`, `admin.js`, `test/` : démo, administration, tests (`npm test`)

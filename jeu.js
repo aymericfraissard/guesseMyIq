@@ -3,9 +3,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { QUESTIONS } from './questions.js';
 
-export const QI_MIN = 60;
-export const QI_MAX = 160;
+export const QI_MIN = 0;
+export const QI_MAX = 200;
 const DUREE_SESSION = 180 * 24 * 3600 * 1000;
 const MIN_VOTES = 3; // en dessous, la moyenne trahirait qui a voté quoi
 
@@ -47,6 +48,13 @@ export function ouvrirJeu(chemin, maintenant = Date.now) {
       PRIMARY KEY (auteur_id, cible_id),     -- un seul vote par personne et par cible
       CHECK (auteur_id <> cible_id)
     );
+    CREATE TABLE IF NOT EXISTS choix (       -- questionnaire signé
+      auteur_id INTEGER NOT NULL REFERENCES eleves(id) ON DELETE CASCADE,
+      question_id TEXT NOT NULL,
+      cible_id INTEGER NOT NULL REFERENCES eleves(id) ON DELETE CASCADE,
+      PRIMARY KEY (auteur_id, question_id),
+      CHECK (auteur_id <> cible_id)
+    );
   `);
 
   // CONNEXION ====================
@@ -81,21 +89,55 @@ export function ouvrirJeu(chemin, maintenant = Date.now) {
 
   // VOTES ====================
 
+  function verifierCible(auteurId, cibleId) {
+    if (!Number.isInteger(cibleId)) throw new ErreurJeu(400, 'Joueur invalide.');
+    if (cibleId === auteurId) throw new ErreurJeu(400, 'Tu ne peux pas te choisir toi-même.');
+    if (!db.prepare('SELECT 1 FROM eleves WHERE id = ?').get(cibleId)) {
+      throw new ErreurJeu(404, "Cette personne n'est plus dans le jeu.");
+    }
+  }
+
   // Revoter sur la même personne remplace le vote précédent
   function voter(auteurId, cibleId, valeur) {
     if (!Number.isInteger(valeur) || valeur < QI_MIN || valeur > QI_MAX) {
       throw new ErreurJeu(400, `Le vote doit être entre ${QI_MIN} et ${QI_MAX}.`);
     }
-    if (!Number.isInteger(cibleId)) throw new ErreurJeu(400, 'Joueur invalide.');
-    if (cibleId === auteurId) throw new ErreurJeu(400, 'Tu ne peux pas voter pour toi-même.');
-    if (!db.prepare('SELECT 1 FROM eleves WHERE id = ?').get(cibleId)) {
-      throw new ErreurJeu(404, "Cette personne n'est plus dans le jeu.");
-    }
+    verifierCible(auteurId, cibleId);
     db.prepare(`
       INSERT INTO votes (auteur_id, cible_id, valeur) VALUES (?, ?, ?)
       ON CONFLICT (auteur_id, cible_id) DO UPDATE SET valeur = excluded.valeur
     `).run(auteurId, cibleId, valeur);
   }
+
+  // QUESTIONNAIRE SIGNE ====================
+
+  // Répondre à nouveau à la même question remplace le choix précédent
+  function choisir(auteurId, questionId, cibleId) {
+    if (!QUESTIONS.some((q) => q.id === questionId)) throw new ErreurJeu(400, 'Question inconnue.');
+    verifierCible(auteurId, cibleId);
+    db.prepare(`
+      INSERT INTO choix (auteur_id, question_id, cible_id) VALUES (?, ?, ?)
+      ON CONFLICT (auteur_id, question_id) DO UPDATE SET cible_id = excluded.cible_id
+    `).run(auteurId, questionId, cibleId);
+  }
+
+  // Les réponses des autres arrivent après la sienne, pour que chacun réponde sans copier
+  function questionnaire(eleveId) {
+    const choix = db.prepare(`
+      SELECT c.question_id, c.auteur_id AS auteur, c.cible_id AS cible
+      FROM choix c JOIN eleves e ON e.id = c.auteur_id ORDER BY e.prenom, e.nom
+    `).all();
+    return QUESTIONS.map(({ id, texte }) => {
+      const reponses = choix.filter((c) => c.question_id === id);
+      const monChoix = reponses.find((c) => c.auteur === eleveId)?.cible ?? null;
+      return {
+        id, texte, monChoix, nombre: reponses.length,
+        reponses: monChoix === null ? [] : reponses.map(({ auteur, cible }) => ({ auteur, cible })),
+      };
+    });
+  }
+
+  // ETAT ====================
 
   // Tout ce que le navigateur a le droit de savoir. La moyenne d'une personne n'est envoyée
   // qu'après avoir voté pour elle, pour ne pas influencer le vote.
@@ -114,6 +156,7 @@ export function ouvrirJeu(chemin, maintenant = Date.now) {
       moi: { ...eleve, votes: recus.votes, moyenne: recus.votes >= MIN_VOTES ? recus.moyenne : null },
       joueurs,
       minVotes: MIN_VOTES,
+      questions: questionnaire(eleve.id),
     };
   }
 
@@ -126,8 +169,8 @@ export function ouvrirJeu(chemin, maintenant = Date.now) {
     FROM eleves e ORDER BY e.id
   `).all();
 
-  // Efface l'élève et tous les votes donnés ou reçus
+  // Efface l'élève, et tous les votes et choix donnés ou reçus
   const supprimer = (id) => db.prepare('DELETE FROM eleves WHERE id = ?').run(id).changes > 0;
 
-  return { connecter, deconnecter, eleveDeSession, voter, etat, lister, supprimer, fermer: () => db.close() };
+  return { connecter, deconnecter, eleveDeSession, voter, choisir, etat, lister, supprimer, fermer: () => db.close() };
 }
