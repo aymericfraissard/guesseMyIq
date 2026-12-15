@@ -4,12 +4,10 @@ import { createServer } from 'node:http';
 import { ouvrirJeu } from '../jeu.js';
 import { creerServeur } from '../server.js';
 
-let appelsEfe = 0;
 let efeEnPanne = false;
 
 // Faux EFE : "token-eleve-7" est valide pour l'élève 7
 const efe = createServer(async (req, res) => {
-  appelsEfe++;
   let corps = '';
   for await (const m of req) corps += m;
   const { token } = JSON.parse(corps);
@@ -24,7 +22,7 @@ const efe = createServer(async (req, res) => {
 const ecouter = (s) => new Promise((ok) => s.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${s.address().port}`)));
 
 const jeu = ouvrirJeu(':memory:');
-const app = creerServeur({ jeu, efeApi: await ecouter(efe), codeClasse: 'SIO2' });
+const app = creerServeur({ jeu, efeApi: await ecouter(efe) });
 const url = await ecouter(app);
 after(() => {
   for (const s of [app, efe]) { s.close(); s.closeAllConnections(); }
@@ -39,18 +37,12 @@ async function appel(chemin, corps, cookie = '') {
   });
   return { statut: r.status, data: await r.json(), setCookie: r.headers.get('set-cookie') };
 }
-const connexion = (token, code = 'sio2') => appel('connexion', { token, code });
+const connexion = (token) => appel('connexion', { token });
 async function joueur(n) {
   const r = await connexion('token-eleve-' + n);
   assert.equal(r.statut, 200);
   return { cookie: r.setCookie.split(';')[0], id: r.data.moi.id };
 }
-
-test('mauvais code : refusé sans envoyer le token à EFE', async () => {
-  const avant = appelsEfe;
-  assert.equal((await connexion('token-eleve-1', 'faux')).statut, 403);
-  assert.equal(appelsEfe, avant);
-});
 
 test('token invalide refusé, et panne EFE distinguée', async () => {
   assert.equal((await connexion('token-bidon-xx')).statut, 401);

@@ -52,7 +52,7 @@ mark { background: linear-gradient(transparent 55%, var(--jaune) 55%); color: in
 
 /* Formulaires */
 label { display: block; font-weight: 600; margin-bottom: .35rem; }
-input[type=text], input[type=password] {
+input[type=password] {
   width: 100%;
   font: inherit;
   color: inherit;

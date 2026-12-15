@@ -86,9 +86,7 @@ async function recharger() {
 
 function ecranConnexion() {
   const token = h('input', { type: 'password', id: 'token', autocomplete: 'off', required: true });
-  const code = h('input', { type: 'text', id: 'code', autocomplete: 'off', required: true });
   const formulaire = h('form', { className: 'feuille' },
-    etat.codeRequis && [h('label', { htmlFor: 'code' }, 'Code de la classe'), code],
     h('label', { htmlFor: 'token' }, 'Token EFE'), token,
     h('button', { className: 'principal' }, 'Entrer dans le jeu'),
     h('p', { className: 'doux apres' },
@@ -96,7 +94,7 @@ function ecranConnexion() {
   formulaire.addEventListener('submit', (e) => {
     e.preventDefault();
     agir(async () => {
-      const suite = await api('connexion', { token: token.value.trim(), code: code.value });
+      const suite = await api('connexion', { token: token.value.trim() });
       token.value = '';
       afficher(suite);
     });

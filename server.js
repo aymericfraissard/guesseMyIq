@@ -1,7 +1,6 @@
 import { createServer } from 'node:http';
 import { createServer as createServerHttps } from 'node:https';
 import { readFileSync } from 'node:fs';
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { ouvrirJeu, ErreurJeu } from './jeu.js';
 
 const COOKIE = 'gmiq';
@@ -75,13 +74,8 @@ function lireCookie(req) {
   return trouve?.slice(COOKIE.length + 1);
 }
 
-function memeCode(a, b) {
-  const h = (v) => createHash('sha256').update(v.trim().toLowerCase()).digest();
-  return timingSafeEqual(h(a), h(b));
-}
-
 // tls = { cert, key } pour servir directement en HTTPS, sans proxy devant
-export function creerServeur({ jeu, efeApi = 'https://efe.tspro.fr', codeClasse = '', tls = null }) {
+export function creerServeur({ jeu, efeApi = 'https://efe.tspro.fr', tls = null }) {
   let fenetre = { debut: 0, nombre: 0 };
 
   function limiterConnexions() {
@@ -90,9 +84,8 @@ export function creerServeur({ jeu, efeApi = 'https://efe.tspro.fr', codeClasse 
   }
 
   async function connexion(req, res) {
-    const { token, code } = await lireCorps(req);
+    const { token } = await lireCorps(req);
     limiterConnexions();
-    if (codeClasse && !memeCode(String(code ?? ''), codeClasse)) throw new ErreurJeu(403, 'Code de classe incorrect.');
     if (typeof token !== 'string' || !/^[\x21-\x7e]{10,4096}$/.test(token)) {
       throw new ErreurJeu(400, 'Ce token est incomplet ou mal copié.');
     }
@@ -107,7 +100,7 @@ export function creerServeur({ jeu, efeApi = 'https://efe.tspro.fr', codeClasse 
 
     const eleve = jeu.eleveDeSession(lireCookie(req));
     if (route === 'GET /api/etat') {
-      return eleve ? jeu.etat(eleve) : { phase: 'connexion', codeRequis: Boolean(codeClasse) };
+      return eleve ? jeu.etat(eleve) : { phase: 'connexion' };
     }
     if (!eleve) throw new ErreurJeu(401, 'Tu dois te connecter.');
 
@@ -146,11 +139,10 @@ export function creerServeur({ jeu, efeApi = 'https://efe.tspro.fr', codeClasse 
 }
 
 if (import.meta.main) {
-  const { PORT = '3000', HOST = '127.0.0.1', DB_PATH = 'data/jeu.db', CODE_CLASSE = '', TLS_CERT, TLS_KEY } = process.env;
+  const { PORT = '3000', HOST = '127.0.0.1', DB_PATH = 'data/jeu.db', TLS_CERT, TLS_KEY } = process.env;
   const tls = TLS_CERT && TLS_KEY ? { cert: readFileSync(TLS_CERT), key: readFileSync(TLS_KEY) } : null;
-  creerServeur({ jeu: ouvrirJeu(DB_PATH), codeClasse: CODE_CLASSE, tls }).listen(Number(PORT), HOST, () => {
+  creerServeur({ jeu: ouvrirJeu(DB_PATH), tls }).listen(Number(PORT), HOST, () => {
     console.log(`Guess my IQ : ${tls ? 'https' : 'http'}://${HOST}:${PORT}`);
     if (!tls && HOST !== '127.0.0.1') console.warn('Pas de TLS : sans proxy HTTPS devant, les tokens EFE circulent en clair.');
-    if (!CODE_CLASSE) console.warn('CODE_CLASSE est vide : tout élève EFE peut entrer, pas seulement ta classe.');
   });
 }

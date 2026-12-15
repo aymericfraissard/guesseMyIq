@@ -1,0 +1,2 @@
+# Un script bash en CRLF ne demarre pas sur la VM
+*.sh text eol=lf

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # Installe ou met à jour Guess my IQ sur Debian / Ubuntu.
-# Usage, depuis le dossier du projet : sudo bash deploy/installer.sh CODE_DE_CLASSE [IP]
+# Usage, depuis le dossier du projet : sudo bash deploy/installer.sh [IP]
 set -euo pipefail
 
-CODE="${1:-}"
-IP="${2:-$(hostname -I | awk '{print $1}')}"
+IP="${1:-$(hostname -I | awk '{print $1}')}"
 PORT=3443
 NOM=guess-my-iq
 UTILISATEUR=guessmyiq
@@ -16,8 +15,7 @@ SOURCE="$(cd "$(dirname "$0")/.." && pwd)"
 erreur() { echo "Erreur : $*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || erreur "à lancer avec sudo."
-[[ "$CODE" =~ ^[A-Za-z0-9_-]{4,40}$ ]] || erreur "donne un code de classe (4 à 40 lettres, chiffres, - ou _)."
-[[ "$IP" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || erreur "IP de la VM introuvable, donne-la en deuxième argument."
+[[ "$IP" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || erreur "« $IP » n'est pas une IP. Relance sans argument, ou avec l'IP de la VM."
 [ "$SOURCE" != "$APP" ] || erreur "lance le script depuis une copie du projet, pas depuis $APP."
 for outil in openssl curl tar xz systemctl; do
   command -v "$outil" >/dev/null || erreur "il manque « $outil » (apt install openssl curl tar xz-utils)."
@@ -68,7 +66,6 @@ if [ ! -f "$CONF/cert.pem" ] || ! openssl x509 -in "$CONF/cert.pem" -noout -chec
 fi
 
 cat > "$CONF/env" <<EOF
-CODE_CLASSE=$CODE
 HOST=0.0.0.0
 PORT=$PORT
 DB_PATH=/var/lib/$NOM/jeu.db
@@ -127,7 +124,7 @@ curl -s -o /dev/null -m 10 https://efe.tspro.fr \
   || echo "Attention : la VM n'arrive pas à joindre efe.tspro.fr, les connexions échoueront."
 
 echo
-echo "C'est en ligne : https://$IP:$PORT   (code de classe : $CODE)"
+echo "C'est en ligne : https://$IP:$PORT"
 echo "Empreinte du certificat à montrer à la classe :"
 openssl x509 -in "$CONF/cert.pem" -noout -fingerprint -sha256
 echo "Si un pare-feu est actif sur la VM, ouvre le port $PORT en TCP."

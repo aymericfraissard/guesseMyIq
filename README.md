@@ -16,9 +16,11 @@ un faux serveur EFE et une base en mémoire : ton vrai token n'est pas consommé
 
 ## Lancer pour de vrai
 
-1. Copier `.env.example` en `.env` et choisir un `CODE_CLASSE`. EFE confirme seulement que quelqu'un
-   est élève : sans ce code, un élève d'une autre classe pourrait entrer.
-2. `npm start`, puis ouvrir `http://localhost:3000`.
+`npm start`, puis ouvrir `http://localhost:3000`. Les réglages facultatifs sont dans `.env.example`.
+
+EFE confirme seulement que quelqu'un est élève, pas sa classe : toute personne qui a un token EFE valide
+et qui peut joindre le serveur peut entrer. `supprimer` (voir Administration) retire un intrus, mais il
+peut revenir.
 
 Par défaut, le serveur n'est accessible que depuis ce PC.
 
@@ -27,7 +29,7 @@ Par défaut, le serveur n'est accessible que depuis ce PC.
 Copier le dossier sur la VM, puis lancer dedans :
 
 ```bash
-sudo bash deploy/installer.sh CODE_DE_CLASSE [IP_DE_LA_VM]
+sudo bash deploy/installer.sh [IP_DE_LA_VM]
 ```
 
 Le script installe un service systemd qui redémarre tout seul, crée un certificat HTTPS et affiche
